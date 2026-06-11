@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG-Eval Lab - Hallucination & Quality Auditor</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fa-solid fa-gauge-high logo-glow-icon"></i>
+                    <span>RAG-Eval <span class="highlight">Lab</span></span>
+                </div>
+                
+                <div class="engine-statuses">
+                    <div class="status-pill">
+                        <span class="status-indicator online" id="status-engine"></span>
+                        <span class="status-text">Server Status</span>
+                    </div>
+                    <div class="status-pill">
+                        <span class="status-indicator offline" id="status-ollama"></span>
+                        <span class="status-text" id="status-ollama-text">Ollama (Checking)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ingest Batch files -->
+            <div class="upload-section">
+                <div class="section-title">
+                    <i class="fa-solid fa-file-shield"></i> Batch Benchmark
+                </div>
+                <div class="drop-zone" id="drop-zone">
+                    <i class="fa-solid fa-cloud-arrow-up drop-icon"></i>
+                    <p class="drop-text">Drag & drop batch JSON test suite here, or click to upload</p>
+                    <input type="file" id="file-input" accept=".json" style="display: none;">
+                </div>
+                
+                <div class="seeder-suites">
+                    <div class="seeder-label">Demonstration Suites:</div>
+                    <div class="seeder-buttons">
+                        <button class="btn btn-seeder" id="load-high-btn">
+                            <i class="fa-solid fa-circle-check" style="color: var(--success);"></i> High-Quality RAG
+                        </button>
+                        <button class="btn btn-seeder" id="load-halluc-btn">
+                            <i class="fa-solid fa-circle-exclamation" style="color: var(--danger);"></i> Hallucinatory RAG
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-footer">
+                <span>RAG-Eval Lab Engine v1.0.0</span>
+                <span>TF-IDF + Overlap Scoring</span>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-content">
+            <!-- Header bar -->
+            <header class="app-header">
+                <div class="header-title">
+                    <h1>RAG Quality Evaluation Workspace</h1>
+                    <p class="subtitle">Audit RAG queries for groundedness, identify hallucinations, and benchmark bulk test suites</p>
+                </div>
+                <div class="workspace-tabs">
+                    <button class="w-tab active" data-tab="single-eval-pane">
+                        <i class="fa-solid fa-magnifying-glass"></i> Single Evaluation
+                    </button>
+                    <button class="w-tab" data-tab="batch-bench-pane" id="batch-tab-btn">
+                        <i class="fa-solid fa-cubes"></i> Batch Benchmarking
+                    </button>
+                </div>
+            </header>
+
+            <!-- SINGLE EVALUATION PANE -->
+            <section id="single-eval-pane" class="tab-pane active">
+                <div class="eval-grid">
+                    <!-- Left: Form inputs -->
+                    <div class="eval-inputs-panel">
+                        <form id="eval-form" class="eval-form">
+                            <div class="form-group">
+                                <label for="query-input"><i class="fa-solid fa-terminal"></i> User Query</label>
+                                <input type="text" id="query-input" placeholder="Enter query string..." required autocomplete="off">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="context-input"><i class="fa-solid fa-database"></i> Retrieved Context</label>
+                                <textarea id="context-input" placeholder="Paste retrieved reference document context here..." required></textarea>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="response-input"><i class="fa-solid fa-reply"></i> Generated Response</label>
+                                <textarea id="response-input" placeholder="Paste generated response text here..." required></textarea>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary btn-glow btn-block">
+                                <i class="fa-solid fa-shield-halved"></i> Run Audit Analysis
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Right: Results Dashboard -->
+                    <div class="eval-results-panel" id="eval-results-panel" style="display: none;">
+                        <!-- Three circular gauges -->
+                        <div class="gauges-container">
+                            <!-- Gauge 1: Faithfulness -->
+                            <div class="gauge-card">
+                                <div class="gauge-svg-wrapper">
+                                    <svg viewBox="0 0 100 100" class="gauge-ring">
+                                        <circle cx="50" cy="50" r="40" class="gauge-bg"></circle>
+                                        <circle cx="50" cy="50" r="40" class="gauge-fill" id="fill-faithfulness" stroke-dasharray="251.2" stroke-dashoffset="251.2"></circle>
+                                    </svg>
+                                    <div class="gauge-value" id="val-faithfulness">0%</div>
+                                </div>
+                                <div class="gauge-label">Faithfulness</div>
+                            </div>
+                            
+                            <!-- Gauge 2: Context Relevance -->
+                            <div class="gauge-card">
+                                <div class="gauge-svg-wrapper">
+                                    <svg viewBox="0 0 100 100" class="gauge-ring">
+                                        <circle cx="50" cy="50" r="40" class="gauge-bg"></circle>
+                                        <circle cx="50" cy="50" r="40" class="gauge-fill" id="fill-context" stroke-dasharray="251.2" stroke-dashoffset="251.2"></circle>
+                                    </svg>
+                                    <div class="gauge-value" id="val-context">0%</div>
+                                </div>
+                                <div class="gauge-label">Context Relevance</div>
+                            </div>
+                            
+                            <!-- Gauge 3: Answer Relevance -->
+                            <div class="gauge-card">
+                                <div class="gauge-svg-wrapper">
+                                    <svg viewBox="0 0 100 100" class="gauge-ring">
+                                        <circle cx="50" cy="50" r="40" class="gauge-bg"></circle>
+                                        <circle cx="50" cy="50" r="40" class="gauge-fill" id="fill-answer" stroke-dasharray="251.2" stroke-dashoffset="251.2"></circle>
+                                    </svg>
+                                    <div class="gauge-value" id="val-answer">0%</div>
+                                </div>
+                                <div class="gauge-label">Answer Relevance</div>
+                            </div>
+                        </div>
+
+                        <!-- Response Auditor Panel (Highlighted claims) -->
+                        <div class="card auditor-card">
+                            <div class="card-header">
+                                <span class="card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> Hallucination Auditor</span>
+                                <span class="badge badge-success" id="judgment-badge">Grounded</span>
+                            </div>
+                            <div class="card-body">
+                                <div class="audited-text-container" id="audited-text-container">
+                                    <!-- Highlighted response sentences loaded here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BATCH BENCHMARKING PANE -->
+            <section id="batch-bench-pane" class="tab-pane">
+                <div class="batch-grid" id="batch-results-workspace" style="display: none;">
+                    <!-- Left stats & radar -->
+                    <div class="batch-left">
+                        <!-- Stat counters -->
+                        <div class="stats-summary-grid">
+                            <div class="stat-card">
+                                <div class="stat-num" id="batch-stat-runs">0</div>
+                                <div class="stat-name">Total Runs</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-num" id="batch-stat-failures">0</div>
+                                <div class="stat-name">Hallucinations</div>
+                            </div>
+                        </div>
+
+                        <!-- Radar Chart -->
+                        <div class="card radar-card">
+                            <div class="card-header">
+                                <span class="card-title"><i class="fa-solid fa-compass"></i> QA Quality Footprint</span>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="radar-chart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right listings tables & errors -->
+                    <div class="batch-right">
+                        <!-- Table -->
+                        <div class="card batch-table-card">
+                            <div class="card-header">
+                                <span class="card-title"><i class="fa-solid fa-list-check"></i> Benchmarked Test Run List</span>
+                            </div>
+                            <div class="card-body table-responsive">
+                                <table class="batch-table" id="batch-table">
+                                    <thead>
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Query</th>
+                                            <th>Faithfulness</th>
+                                            <th>Context Rel</th>
+                                            <th>Answer Rel</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Dynamic list rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Hallucinations alert card -->
+                        <div class="card failures-card" id="failures-card" style="display: none;">
+                            <div class="card-header">
+                                <span class="card-title" style="color: var(--danger);"><i class="fa-solid fa-radiation"></i> Low Groundedness Audits</span>
+                            </div>
+                            <div class="card-body failures-list" id="failures-list">
+                                <!-- Lists ungrounded triplets details -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Batch Landing View -->
+                <div class="batch-landing" id="batch-landing">
+                    <i class="fa-solid fa-boxes-packing landing-icon"></i>
+                    <h2>RAG Batch Benchmarking</h2>
+                    <p>Load a preseeded demonstration suite from the sidebar, or upload a custom JSON test file to run mass QA metrics.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Script file -->
+    <script src="app.js"></script>
+</body>
+</html>
